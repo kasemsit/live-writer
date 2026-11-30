@@ -2,6 +2,10 @@
 
 Each `## <version>` section is used as the GitHub release notes by `plus/release.sh`.
 
+## 1.13.0
+
+- **LaTeX declarations take effect.** `{\Large\bfseries Title}`, `{\small …}`, `\itshape`, `\ttfamily`, `\scshape`, `\sffamily` and the other sizes (`\tiny` … `\Huge`) now draw the rest of their group bold, italic, larger or smaller, to its closing `}`, the end of the environment, or a blank line. The command itself stays dimmed, as other layout commands are. Sizes follow LaTeX's 10pt ratios relative to the body text, so `{\small … {\normalsize x}}` is back to body size.
+
 ## 1.12.1
 
 - **Rewrite with Command no longer falls back to Claude.** When the command fails, prints nothing or runs over five minutes, the card shows its error (e.g. an expired token) and nothing is sent to Claude. A passage goes only to the engine chosen in the menu.

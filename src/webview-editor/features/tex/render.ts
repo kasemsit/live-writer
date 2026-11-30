@@ -2,7 +2,7 @@ import { Decoration, type DecorationSet, type EditorView, ViewPlugin, type ViewU
 import type { EditorState, Range } from '@codemirror/state';
 import type { TexContext } from '../../../shared/messages';
 import { SECTION_LEVELS } from '../../../shared/texHeadings';
-import { type TexCommand, type TexEnv, type TexScan, envAt, isLetter, rangeAt, readArgs } from '../../../shared/texScanner';
+import { type TexCommand, type TexEnv, type TexScan, envAt, groupEnd, isLetter, rangeAt, readArgs } from '../../../shared/texScanner';
 import { ACCENTS, CONTROL_SYMBOLS, TEXT_SYMBOLS, readAccent } from '../../../shared/texText';
 import { cursorTouchesRange, inlineCursorTouchesRange } from '../../cmUtils';
 import { replacedTexBlocks, texBlockCandidates, displayTex, type TexBlock } from './blocks';
@@ -15,6 +15,7 @@ import {
 	CITE_COMMANDS,
 	CODE_ENVS,
 	COLLAPSED,
+	DECLARATION_CLASS,
 	FLOAT_ENVS,
 	FOOTNOTES,
 	HEADING_CLASS,
@@ -486,6 +487,12 @@ function layout(b: Builder, c: TexCommand, spec: string): void {
 	const end = args?.end ?? c.to;
 	b.rawArg(c.to, end);
 	b.mark(c.from, end, 'mlp-tex-layout');
+	const cls = DECLARATION_CLASS[c.name];
+	if (!cls) return;
+	// The rest of the group: to its `}`, the end of the environment, or a blank line.
+	const env = envAt(b.scan, c.from, (e) => e.name !== 'document');
+	const to = groupEnd(b.text, end, env ? env.endFrom : b.scan.bodyTo);
+	b.mark(end, to, cls);
 }
 
 function symbol(b: Builder, c: TexCommand): void {

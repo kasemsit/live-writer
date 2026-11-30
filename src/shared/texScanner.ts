@@ -340,6 +340,33 @@ export function matchBrace(text: string, open: number): number {
 	return -1;
 }
 
+/**
+ * Where a declaration at `from` (`\bfseries`, `\Large`) stops applying: the
+ * offset of the `}` closing the group it sits in, or, when no group closes
+ * first, `limit` or a blank line (a paragraph break), whichever comes first.
+ */
+export function groupEnd(text: string, from: number, limit: number): number {
+	let depth = 0;
+	const stop = Math.min(text.length, limit, from + MAX_ARG);
+	for (let i = from; i < stop; i++) {
+		const ch = text.charCodeAt(i);
+		if (ch === BACKSLASH) {
+			i++;
+			continue;
+		}
+		if (ch === PERCENT) {
+			i = lineEnd(text, i) - 1;
+			continue;
+		}
+		if (ch === 123) depth++;
+		else if (ch === 125) {
+			if (depth === 0) return i;
+			depth--;
+		} else if (depth === 0 && ch === NEWLINE && blankLineAt(text, i)) return i;
+	}
+	return stop;
+}
+
 /** Offset of the `close` bracket matching `text[open]`, skipping brace groups. */
 function matchBracket(text: string, open: number, close: string): number {
 	const limit = Math.min(text.length, open + MAX_ARG);

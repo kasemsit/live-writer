@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { extractTexHeadings } from './texHeadings';
 import { extractMacros } from './texMacros';
 import { bibFilesOf, graphicsPathOf, inputsOf, magicRoot, outermostFolders } from './texProject';
-import { readArgs, scanTex } from './texScanner';
+import { groupEnd, readArgs, scanTex } from './texScanner';
 import { readAccent, texToPlain } from './texText';
 import { cleanAuxNumber, parseAux } from './texAux';
 import { familyName, parseBib } from './bib';
@@ -282,5 +282,21 @@ Final & \textbf{0} & 2 \\[2pt]
 		expect(t.rows[2].cells).toHaveLength(3);
 		expect(cell(3, 1)).toBe('\\textbf{0}');
 		expect(t.rulesBelow).toEqual([{ kind: 'thick' }]);
+	});
+});
+
+describe('groupEnd', () => {
+	it('stops at the brace that closes the group', () => {
+		const t = '{\\Large\\bfseries Title {x}\\par} after';
+		expect(t.slice(7, groupEnd(t, 7, t.length))).toBe('\\bfseries Title {x}\\par');
+	});
+	it('stops at a blank line or the limit when no group closes', () => {
+		const t = '\\small one\ntwo\n\nthree';
+		expect(t.slice(6, groupEnd(t, 6, t.length))).toBe(' one\ntwo');
+		expect(groupEnd(t, 6, 9)).toBe(9);
+	});
+	it('skips escaped braces and comments', () => {
+		const t = '{\\bf a \\} b % }\n c} d';
+		expect(t.slice(4, groupEnd(t, 4, t.length))).toBe(' a \\} b % }\n c');
 	});
 });

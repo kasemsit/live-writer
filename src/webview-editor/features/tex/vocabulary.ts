@@ -136,6 +136,33 @@ export const CITE_COMMANDS = /^(cite|citep|citet|citealp|citealt|citeauthor|cite
 
 export const FOOTNOTES: Record<string, string> = { footnote: 'om', tfootnote: 'm', thanks: 'm', footnotetext: 'om', marginpar: 'om', tablefootnote: 'm' };
 
+/**
+ * Declarations (`{\Large\bfseries x}`): dimmed like the other layout commands,
+ * and the rest of their group is drawn with this class.
+ */
+export const DECLARATION_CLASS: Record<string, string> = {
+	bfseries: 'mlp-strong',
+	bf: 'mlp-strong',
+	itshape: 'mlp-em',
+	it: 'mlp-em',
+	em: 'mlp-em',
+	slshape: 'mlp-em',
+	ttfamily: 'mlp-tex-tt',
+	tt: 'mlp-tex-tt',
+	scshape: 'mlp-tex-sc',
+	sffamily: 'mlp-tex-sf',
+	tiny: 'mlp-tex-size-tiny',
+	scriptsize: 'mlp-tex-size-scriptsize',
+	footnotesize: 'mlp-tex-size-footnotesize',
+	small: 'mlp-tex-size-small',
+	normalsize: 'mlp-tex-size-normalsize',
+	large: 'mlp-tex-size-large',
+	Large: 'mlp-tex-size-Large',
+	LARGE: 'mlp-tex-size-LARGE',
+	huge: 'mlp-tex-size-huge',
+	Huge: 'mlp-tex-size-Huge',
+};
+
 /** Commands dimmed (with their arguments) rather than drawn: they change the layout, not the text. */
 export const LAYOUT: Record<string, string> = {
 	centering: '',
