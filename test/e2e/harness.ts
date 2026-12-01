@@ -19,7 +19,14 @@ const HOST_STUB = [
 	'window.__posted = [];',
 	'window.acquireVsCodeApi = function () {',
 	'  return {',
-	'    postMessage: function (m) { window.__posted.push(m); },',
+	'    postMessage: function (m) {',
+	'      window.__posted.push(m);',
+	// Like the host, acknowledge an edit once it is applied: the editor sends
+	// the next batch only after that (webview-editor/syncClient.ts).
+	"      if (m && m.type === 'edit') setTimeout(function () {",
+	"        window.dispatchEvent(new MessageEvent('message', { data: { type: 'ackEdit', version: m.baseVersion + 1 } }));",
+	'      }, 0);',
+	'    },',
 	'    getState: function () { return undefined; },',
 	'    setState: function () {},',
 	'  };',

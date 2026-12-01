@@ -495,6 +495,9 @@ export function sanitizeCellInput(text: string): string {
  * That keeps the rest of the row's text, padding and pipes byte-identical, so
  * an edit can neither reflow the source nor corrupt the table's structure.
  */
+/** What a rendered table's DOM shows, and where the table now is (TableWidget.updateDOM). */
+const tableDom = new WeakMap<HTMLElement, { key: string; pos: { from: number; to: number } }>();
+
 class TableWidget extends WidgetType {
 	constructor(
 		private readonly rows: string[][],
@@ -519,6 +522,8 @@ class TableWidget extends WidgetType {
 		);
 	}
 	toDOM(view: EditorView): HTMLElement {
+		// Where the table is now; moved by updateDOM, read by every handler below.
+		const pos = { from: this.tableFrom, to: this.tableTo };
 		const table = renderTableElement(
 			{
 				rows: this.rows,
@@ -539,7 +544,7 @@ class TableWidget extends WidgetType {
 		wrap.className = />/.test(this.indent) ? 'mlp-table-wrap mlp-table-in-quote' : 'mlp-table-wrap';
 		// Shows the table items of the right-click menu (plus/contextMenu.ts).
 		wrap.dataset.vscodeContext = '{"mlpTable":true}';
-		wrap.dataset.mlpTableFrom = String(this.tableFrom);
+		wrap.dataset.mlpTableFrom = String(pos.from);
 		// The button is a normal element *before* the table, not an overlay on top
 		// of it: floated over the corner it was easy to miss, and it had to be kept
 		// clear of the header cell's own text. In the flow it sits in its own strip
@@ -801,7 +806,7 @@ class TableWidget extends WidgetType {
 				// The document position at a block boundary can resolve to the
 				// surrounding content instead of the widget. Identify the replacement
 				// explicitly; a document-wide fallback would target the first table.
-				const scope = view.dom.querySelector<HTMLElement>(`.mlp-table-wrap[data-mlp-table-from="${this.tableFrom}"]`);
+				const scope = view.dom.querySelector<HTMLElement>(`.mlp-table-wrap[data-mlp-table-from="${pos.from}"]`);
 				const live = scope?.querySelector<HTMLElement>(
 					`.mlp-table-cell[data-mlp-row="${row}"][data-mlp-col="${col}"]`,
 				);
@@ -820,7 +825,7 @@ class TableWidget extends WidgetType {
 		toolbar.appendChild(
 			createCodeModeButton(view, {
 				anchor: table,
-				onReveal: () => setBlockRevealed(this.tableFrom, true),
+				onReveal: () => setBlockRevealed(pos.from, true),
 				// Save any half-finished cell edit first; `commit` reports where that
 				// cell's text ended up, which already accounts for the edit's own change
 				// in length.
@@ -942,11 +947,11 @@ class TableWidget extends WidgetType {
 		 */
 		const currentTableModel = (): { model: TableEditModel; from: number; to: number } | null => {
 			const state = view.state;
-			const pos = Math.min(this.tableFrom, state.doc.length);
+			const start = Math.min(pos.from, state.doc.length);
 			let found: SyntaxNode | null = null;
 			syntaxTree(state).iterate({
-				from: pos,
-				to: Math.min(this.tableTo, state.doc.length),
+				from: start,
+				to: Math.min(pos.to, state.doc.length),
 				enter(node) {
 					if (!found && node.name === 'Table') found = node.node;
 				},
@@ -1040,7 +1045,41 @@ class TableWidget extends WidgetType {
 		addColBtn.classList.add('mlp-table-add-col');
 		wrap.append(addRowBtn, addColBtn);
 
-		return wrapBlockWidget(wrap);
+		const outer = wrapBlockWidget(wrap);
+		tableDom.set(outer, { key: this.structureKey(), pos });
+		return outer;
+	}
+	/**
+	 * The same table at another place in the document — text was added or
+	 * removed above it, by Claude writing the file for instance. The DOM is kept
+	 * and only the positions it records move. Redrawing it instead closed the
+	 * cell being edited and dropped what had been typed into it.
+	 */
+	updateDOM(dom: HTMLElement): boolean {
+		const state = tableDom.get(dom);
+		if (!state || state.key !== this.structureKey()) return false;
+		state.pos.from = this.tableFrom;
+		state.pos.to = this.tableTo;
+		tableDom.set(dom, state);
+		const wrap = dom.querySelector<HTMLElement>('.mlp-table-wrap');
+		if (wrap) wrap.dataset.mlpTableFrom = String(this.tableFrom);
+		for (const cell of Array.from(dom.querySelectorAll<HTMLElement>('.mlp-table-cell'))) {
+			const span = this.cellRanges[Number(cell.dataset.mlpRow)]?.[Number(cell.dataset.mlpCol)];
+			if (!span) continue;
+			cell.dataset.mlpFrom = String(span.from);
+			cell.dataset.mlpTo = String(span.to);
+		}
+		return true;
+	}
+	/** Everything the DOM shows; positions left out. */
+	private structureKey(): string {
+		return JSON.stringify([
+			this.rows,
+			this.headerRowCount,
+			this.align,
+			this.indent,
+			this.cellRanges.map((row) => row.map((span) => (span ? span.text : null))),
+		]);
 	}
 	ignoreEvent(): boolean {
 		// Every event the rendered table handles itself — text selection, cell

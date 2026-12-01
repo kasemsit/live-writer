@@ -1108,9 +1108,32 @@ test.describe('tracked changes from outside the editor', () => {
 		await page.locator('.mlp-track-bar button', { hasText: 'Reject all' }).click();
 		await expect(page.locator('.cm-content')).toContainText('The quick brown fox jumps.');
 		await expect(page.locator('.mlp-track-bar')).toHaveCount(0);
+		// The next update is made against the host's text, which has the rejection
+		// only once the editor has sent it (after 250 ms) and the host applied it.
+		await expect.poll(async () => (await posted(page)).filter((m) => m.type === 'edit').length).toBeGreaterThan(0);
+		await page.waitForTimeout(50);
 		await external(page, DOC.indexOf('End.'), DOC.indexOf('End.') + 4, 'Fin.', false);
 		await expect(page.locator('.cm-content')).toContainText('Fin.');
 		await expect(page.locator('.mlp-track-ins')).toHaveCount(0);
+	});
+
+	test('a rejection is reported to the host, after the undo itself has been sent', async ({ page }) => {
+		await mountEditor(page, DOC);
+		await external(page, lineFrom, lineTo, 'A slow red fox jumps.');
+		await page.locator('.mlp-track-bar button', { hasText: 'Reject all' }).click();
+		await expect.poll(async () => (await posted(page)).some((m) => m.type === 'trackRejected')).toBe(true);
+		const all = await posted(page);
+		const report = all.findIndex((m) => m.type === 'trackRejected');
+		expect(all.findIndex((m) => m.type === 'edit')).toBeGreaterThan(-1);
+		expect(all.findIndex((m) => m.type === 'edit')).toBeLessThan(report);
+		const rejected = (all[report] as unknown as { rejected: { line: number; removed: string; restored: string; context: string }[] }).rejected;
+		expect(rejected.length).toBeGreaterThan(0);
+		for (const r of rejected) {
+			expect(r.line).toBe(3);
+			expect(r.context).toBe('The quick brown fox jumps.');
+		}
+		expect(rejected.map((r) => r.removed).join(' ')).toContain('slow');
+		expect(rejected.map((r) => r.restored).join(' ')).toContain('quick');
 	});
 
 	test('a change inside a table shows the table as source so it can be seen', async ({ page }) => {

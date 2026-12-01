@@ -2,7 +2,7 @@ import { Decoration, type DecorationSet, EditorView, showPanel, type Panel, Widg
 import { ChangeSet, StateEffect, StateField, type Extension, type Range, type Text } from '@codemirror/state';
 import { syntaxTree } from '@codemirror/language';
 import type { SyntaxNode } from '@lezer/common';
-import type { TextChange } from '../../shared/messages';
+import type { RejectedChange, TextChange } from '../../shared/messages';
 import { diffWords } from '../../shared/diff';
 import { isBlockRevealed, setBlockRevealed, blockRevealChanged } from '../cmUtils';
 
@@ -15,7 +15,9 @@ import { isBlockRevealed, setBlockRevealed, blockRevealChanged } from '../cmUtil
  *
  * The host says which updates to track (`trackNext`, see documentSync.ts):
  * a reload from disk, not the user's own typing elsewhere, not undo/redo.
- * Rejecting is an ordinary edit, so it reaches the file and can be undone.
+ * Rejecting is an ordinary edit, so it reaches the file and can be undone; it
+ * is also reported to the host, which saves the file and tells Claude Code
+ * (src/editor/features/rejections.ts), so Claude does not write it again.
  * Nothing is stored: closing the preview forgets the marks.
  */
 
@@ -110,13 +112,31 @@ const decorations = EditorView.decorations.compute([hunksField], (state) => {
 	return Decoration.set(out, true);
 });
 
+let reportRejected: (rejected: RejectedChange[]) => void = () => {};
+
+/**
+ * Who hears of a rejection: main.ts sends it to the host once the undo itself
+ * has reached the document, so the host can save the file before Claude is told.
+ */
+export function setRejectionReporter(report: (rejected: RejectedChange[]) => void): void {
+	reportRejected = report;
+}
+
 function rejectHunks(view: EditorView, ids: number[] | 'all'): void {
 	const hunks = view.state.field(hunksField).filter((h) => ids === 'all' || ids.includes(h.id));
 	if (!hunks.length) return;
-	view.dispatch({
+	const tr = view.state.update({
 		changes: hunks.map((h) => ({ from: h.from, to: h.to, insert: h.deleted })),
 		effects: removeHunks.of(hunks.map((h) => h.id)),
 	});
+	const removed = hunks.map((h) => view.state.sliceDoc(h.from, h.to));
+	view.dispatch(tr);
+	reportRejected(
+		hunks.map((h, i) => {
+			const line = tr.state.doc.lineAt(tr.changes.mapPos(h.from, -1));
+			return { line: line.number, removed: removed[i], restored: h.deleted, context: line.text };
+		}),
+	);
 }
 
 function nextHunk(view: EditorView): void {

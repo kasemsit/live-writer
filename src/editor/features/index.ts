@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import type { EditorToHostMessage, HostToEditorMessage } from '../../shared/messages';
 import { hasSessionFor, listAnchors, listNotes, openWikilink, previewWikilink, resolveWikiTarget, trackSession as trackWikiSession, type EditorSession } from './wikiOpen';
 import { forgetSelectionOf, writeSelection } from './selectionFile';
+import { recordRejections } from './rejections';
 import { handleHostAction } from './contextMenu';
 import { texSessionOf } from './tex';
 import { stopWatchingQuartoProject, watchQuartoProject } from './quartoProject';
@@ -35,6 +36,9 @@ export function handleFeatureMessage(
 	switch (message.type) {
 		case 'selection':
 			void writeSelection(session.getDocument(), message);
+			return true;
+		case 'trackRejected':
+			void recordRejections(session.getDocument(), message.rejected);
 			return true;
 		case 'listNotes':
 			void listNotes().then((notes) => post({ type: 'notes', requestId: message.requestId, notes }));

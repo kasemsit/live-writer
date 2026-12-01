@@ -89,8 +89,8 @@ installer from that folder:
 
 The installer does three things:
 1. It removes earlier installs that register the same editor (Live Writer's former id, and t-shoot's Markdown Live Preview Editor), then installs the `.vsix`.
-2. It copies the Claude Code hook to `~/.claude/hooks/`, or `%USERPROFILE%\.claude\hooks\` on Windows.
-3. It registers the hook in Claude Code's `settings.json`, keeping your other settings. Running it twice is harmless.
+2. It copies the Claude Code hooks to `~/.claude/hooks/`, or `%USERPROFILE%\.claude\hooks\` on Windows.
+3. It registers them in Claude Code's `settings.json`, keeping your other settings. Running it twice is harmless; run it again after an update to add hooks that are new.
 
 Next:
 1. Reload VS Code (*Developer: Reload Window*).
@@ -137,6 +137,15 @@ The selection stops being sent when you:
 - close the preview.
 
 The selection stays on your own machine. Claude receives it only when you send a prompt.
+
+### Rejected changes
+
+When Claude (or anything else) changes an open file on disk, Live Writer shows the change as tracked changes, with ✓ and ✗ on each and *Accept all* / *Reject all* in a bar. Claude sees only the file on disk, so a rejection has to reach it:
+1. The undo is sent to VS Code at once and, when auto save is on, the file is saved.
+2. The host appends the rejection (file, line, the text removed and the text restored) to `~/.claude/live-writer-rejections.json`.
+3. The hook `live-writer-rejections` tells Claude at its next file tool call (Read, Edit, Write) or your next prompt, with a one-line notice: the change was rejected, do not make it again, and ask first if it still seems needed.
+
+Each rejection is told once per Claude session, only to sessions whose conversation names that file, and for six hours.
 
 ## Building from source
 

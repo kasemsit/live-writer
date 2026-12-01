@@ -104,6 +104,9 @@ export class DocumentSyncSession {
 				this.sendInit();
 				this.scheduleRehighlight(true);
 				break;
+			case 'resync':
+				this.sendInit();
+				break;
 			case 'edit':
 				this.editQueue = this.editQueue.catch(() => undefined).then(() => this.applyEdit(message.changes, message.baseVersion));
 				break;
@@ -287,11 +290,13 @@ export class DocumentSyncSession {
 	private async applyEdit(changes: TextChange[], baseVersion: number) {
 		if (baseVersion !== this.document.version) {
 			// Webview's batch was computed against a document snapshot that has since
-			// moved on (e.g. an external edit landed concurrently). Rather than risk
-			// corrupting the file with stale offsets, discard the batch and force a
-			// full resync; the user may lose only the last, still-unacknowledged burst
-			// of local keystrokes in this rare race.
-			this.sendInit();
+			// moved on (an external edit landed first). Applying stale offsets would
+			// corrupt the file, so the batch is refused. The webview has been sent
+			// that external edit already (messages arrive in order), has rebased its
+			// batch over it, and sends it again (webview-editor/syncClient.ts). It
+			// used to be answered with a full `init`, which reloaded the editor: the
+			// page jumped and the table cell being edited closed.
+			this.post({ type: 'editRejected', version: this.document.version });
 			return;
 		}
 		if (changes.length === 0) {

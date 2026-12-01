@@ -1,7 +1,7 @@
 # Live Writer installer for Windows. Run from the unzipped release folder:
 #   powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
 # 1. installs the .vsix (the CSS theme ships inside it and switches on by itself)
-# 2. copies the Claude Code hook to %USERPROFILE%\.claude\hooks\
+# 2. copies the Claude Code hooks to %USERPROFILE%\.claude\hooks\
 # 3. registers the hook in %USERPROFILE%\.claude\settings.json (other settings kept)
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -22,25 +22,39 @@ if ($code) {
 $claude = Join-Path $env:USERPROFILE '.claude'
 $hooks = Join-Path $claude 'hooks'
 New-Item -ItemType Directory -Force -Path $hooks | Out-Null
-$hookFile = Join-Path $hooks 'live-preview-selection.ps1'
-Copy-Item -Force (Join-Path $here 'hooks\live-preview-selection.ps1') $hookFile
+foreach ($f in 'live-preview-selection.ps1', 'live-writer-rejections.ps1') {
+  Copy-Item -Force (Join-Path $here "hooks\$f") (Join-Path $hooks $f)
+}
 
-# 3. register in settings.json (UTF-8 without BOM; idempotent)
+# 3. register in settings.json (UTF-8 without BOM; idempotent). The rejection
+# hook also runs after file tools, so Claude hears of a rejection mid-turn.
 $settingsPath = Join-Path $claude 'settings.json'
 $settings = if (Test-Path $settingsPath) { Get-Content -Raw -Encoding UTF8 $settingsPath | ConvertFrom-Json } else { [pscustomobject]@{} }
 if (-not $settings.PSObject.Properties['hooks']) { $settings | Add-Member -NotePropertyName hooks -NotePropertyValue ([pscustomobject]@{}) }
-if (-not $settings.hooks.PSObject.Properties['UserPromptSubmit']) { $settings.hooks | Add-Member -NotePropertyName UserPromptSubmit -NotePropertyValue @() }
-$cmd = "powershell -NoProfile -ExecutionPolicy Bypass -File `"$hookFile`""
-$existing = @($settings.hooks.UserPromptSubmit)
-$already = $existing | Where-Object { $_.hooks | Where-Object { $_.command -like '*live-preview-selection*' } }
-if ($already) {
-  Write-Host "Hook already registered in $settingsPath"
-} else {
+$want = @(
+  @{ event = 'UserPromptSubmit'; matcher = $null; script = 'live-preview-selection.ps1' },
+  @{ event = 'UserPromptSubmit'; matcher = $null; script = 'live-writer-rejections.ps1' },
+  @{ event = 'PostToolUse'; matcher = 'Read|Edit|MultiEdit|Write'; script = 'live-writer-rejections.ps1' }
+)
+$changed = $false
+foreach ($w in $want) {
+  if (-not $settings.hooks.PSObject.Properties[$w.event]) { $settings.hooks | Add-Member -NotePropertyName $w.event -NotePropertyValue @() }
+  $existing = @($settings.hooks.($w.event))
+  $base = [System.IO.Path]::GetFileNameWithoutExtension($w.script)
+  $already = $existing | Where-Object { $_.hooks | Where-Object { $_.command -like "*$base*" } }
+  if ($already) { continue }
+  $cmd = "powershell -NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $hooks $w.script)`""
   $entry = [pscustomobject]@{ hooks = @([pscustomobject]@{ type = 'command'; shell = 'powershell'; command = $cmd; timeout = 5 }) }
-  $settings.hooks.UserPromptSubmit = @($existing + $entry)
+  if ($w.matcher) { $entry | Add-Member -NotePropertyName matcher -NotePropertyValue $w.matcher }
+  $settings.hooks.($w.event) = @($existing + $entry)
+  $changed = $true
+  Write-Host "Hook registered: $($w.event) $($w.script)"
+}
+if ($changed) {
   $json = $settings | ConvertTo-Json -Depth 32
   [System.IO.File]::WriteAllText($settingsPath, $json, (New-Object System.Text.UTF8Encoding $false))
-  Write-Host "Hook registered in $settingsPath"
+} else {
+  Write-Host "Hooks already registered in $settingsPath"
 }
 
 Write-Host ""

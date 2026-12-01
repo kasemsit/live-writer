@@ -2,6 +2,14 @@
 
 Each `## <version>` section is used as the GitHub release notes by `plus/release.sh`.
 
+## 1.14.0
+
+- **No more jumps while editing.** Editing a table cell or typing could make the page jump and the caret go to the top, and the cell being edited closed with what had been typed in it lost. Two causes, both fixed:
+  - When a second batch of edits left before VS Code had acknowledged the first, or when the file changed on disk in between (Claude writing it), VS Code refused the batch and the editor reloaded the whole document. The editor now keeps one batch in flight, rebases its own unsent edits over changes from outside, and sends a refused batch again; nothing reloads. If a reload is ever needed, the page and the caret stay where they were.
+  - Text added or removed above a table (Claude writing elsewhere in the file) redrew the table, closing the cell being edited. The table now stays and only the positions it records move.
+  - A change from outside used to drop edits made in the last quarter of a second before it arrived; they are kept.
+- **Claude is told when you reject its change.** ✗ and *Reject all* in the tracked changes now save the file at once (when auto save is on) and record the rejection, and a new Claude Code hook tells Claude at its next file tool call or your next prompt not to make the change again. Before, Claude found its change gone and wrote it back. **Run the installer again** (`install.sh` / `install.ps1`) to register the hook.
+
 ## 1.13.0
 
 - **LaTeX declarations take effect.** `{\Large\bfseries Title}`, `{\small …}`, `\itshape`, `\ttfamily`, `\scshape`, `\sffamily` and the other sizes (`\tiny` … `\Huge`) now draw the rest of their group bold, italic, larger or smaller, to its closing `}`, the end of the environment, or a blank line. The command itself stays dimmed, as other layout commands are. Sizes follow LaTeX's 10pt ratios relative to the body text, so `{\small … {\normalsize x}}` is back to body size.

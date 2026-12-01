@@ -10,6 +10,18 @@ export interface TextChange {
 	insert: string;
 }
 
+/** A tracked change from outside the editor that the user undid. */
+export interface RejectedChange {
+	/** 1-based line where the restored text now sits. */
+	line: number;
+	/** The text the outside change had put there, now removed. */
+	removed: string;
+	/** The text the user brought back. */
+	restored: string;
+	/** That line as it now reads. */
+	context: string;
+}
+
 export interface CodeToken {
 	from: number;
 	to: number;
@@ -30,6 +42,10 @@ export type HostToEditorMessage =
 	| { type: 'init'; text: string; version: number; css: string; codeTheme: string; baseUri: string; lang?: EditorLang }
 	| { type: 'externalUpdate'; changes: TextChange[]; version: number }
 	| { type: 'ackEdit'; version: number }
+	// An `edit` made against an older version: refused, the document being at
+	// `version`. The editor rebases it over the changes it has been sent and
+	// sends it again, or asks for `resync` (webview-editor/syncClient.ts).
+	| { type: 'editRejected'; version: number }
 	| { type: 'codeTokens'; blocks: CodeBlockTokens[] }
 	| { type: 'applyCss'; css: string }
 	| { type: 'jumpToLine'; line: number }
@@ -44,6 +60,8 @@ export type HostToEditorMessage =
 export type EditorToHostMessage =
 	| { type: 'ready' }
 	| { type: 'edit'; baseVersion: number; changes: TextChange[] }
+	// The editor lost track of the document: send `init` again.
+	| { type: 'resync' }
 	| { type: 'undo' }
 	| { type: 'redo' }
 	| { type: 'openLink'; href: string }
@@ -267,6 +285,10 @@ export type FeatureEditorToHostMessage =
 	// `text` is empty when nothing is selected. Written to a file a Claude Code
 	// hook reads (see src/editor/features/selectionFile.ts).
 	| { type: 'selection'; text: string; from?: number; to?: number; startLine?: number; endLine?: number }
+	// Tracked changes the user undid with ✗ or Reject all, sent once the undo
+	// has reached the document. Saved and written to a file a Claude Code hook
+	// reads, so Claude learns its change was refused (src/editor/features/rejections.ts).
+	| { type: 'trackRejected'; rejected: RejectedChange[] }
 	| { type: 'listNotes'; requestId: number }
 	// `target` is the wikilink target before `#`; empty means the current document.
 	| { type: 'listAnchors'; requestId: number; target: string }

@@ -1,4 +1,4 @@
-import { EditorState, Annotation, type Extension, ChangeSet } from '@codemirror/state';
+import { EditorState, Annotation, type Extension } from '@codemirror/state';
 import { EditorView, keymap, drawSelection } from '@codemirror/view';
 import { defaultKeymap, indentWithTab } from '@codemirror/commands';
 import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
@@ -29,8 +29,10 @@ import {
 } from './searchReveal';
 import { t } from '../shared/i18n';
 import { adaptMarkdownCss } from '../shared/cssAdapter';
-import type { EditorLang, TextChange } from '../shared/messages';
+import type { EditorLang } from '../shared/messages';
 import { featureExtensions, handleFeatureHostMessage } from './features';
+import { SyncClient } from './syncClient';
+import { setRejectionReporter } from './features/trackChanges';
 // The LaTeX Live Preview, built instead of the Markdown editor for a .tex file.
 import { texExtensions, texInitialAnchor, handleTexHostMessage } from './features/tex';
 
@@ -38,23 +40,14 @@ const remoteChange = Annotation.define<boolean>();
 const FLUSH_DEBOUNCE_MS = 250;
 
 let view: EditorView | undefined;
-let baseVersion = 0;
 let lang: EditorLang = 'markdown';
-let pending: ChangeSet | null = null;
 let flushTimer: ReturnType<typeof setTimeout> | undefined;
+// At most one batch of edits in flight, external changes rebased over local ones (syncClient.ts).
+const sync = new SyncClient((baseVersion, changes) => postToHost({ type: 'edit', baseVersion, changes }));
 
 function flush() {
 	flushTimer = undefined;
-	if (!view || !pending || pending.empty) {
-		pending = null;
-		return;
-	}
-	const changes: TextChange[] = [];
-	pending.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
-		changes.push({ from: fromA, to: toA, insert: inserted.toString() });
-	});
-	pending = null;
-	postToHost({ type: 'edit', baseVersion, changes });
+	sync.flush();
 }
 
 function scheduleFlush() {
@@ -69,6 +62,30 @@ function flushNow() {
 	}
 	flush();
 }
+
+/**
+ * Undo and redo act on the host's document, so every keystroke before them
+ * must have reached it and been acknowledged first; otherwise the host undoes
+ * the wrong change.
+ */
+function afterSync(message: { type: 'undo' } | { type: 'redo' }): boolean {
+	if (flushTimer) {
+		clearTimeout(flushTimer);
+		flushTimer = undefined;
+	}
+	sync.whenSynced(() => postToHost(message));
+	return true;
+}
+
+// A rejected tracked change is sent at once, and reported only once the undo is
+// in the host's document, so the host saves the rejected state before Claude is told.
+setRejectionReporter((rejected) => {
+	if (flushTimer) {
+		clearTimeout(flushTimer);
+		flushTimer = undefined;
+	}
+	sync.whenSynced(() => postToHost({ type: 'trackRejected', rejected }));
+});
 
 function applyUserCss(css: string) {
 	let styleEl = document.getElementById('mlp-user-css') as HTMLStyleElement | null;
@@ -163,9 +180,9 @@ function createExtensions(): Extension[] {
 			// otherwise the host's document is missing the latest edits when it acts,
 			// undoing the wrong change and leaving the webview's local text duplicated
 			// relative to what ends up in the file.
-			{ key: 'Mod-z', run: () => { flushNow(); postToHost({ type: 'undo' }); return true; } },
-			{ key: 'Mod-y', run: () => { flushNow(); postToHost({ type: 'redo' }); return true; } },
-			{ key: 'Mod-Shift-z', run: () => { flushNow(); postToHost({ type: 'redo' }); return true; } },
+			{ key: 'Mod-z', run: () => afterSync({ type: 'undo' }) },
+			{ key: 'Mod-y', run: () => afterSync({ type: 'redo' }) },
+			{ key: 'Mod-Shift-z', run: () => afterSync({ type: 'redo' }) },
 			{ key: 'Mod-b', run: toggleEmphasisCommand('**') },
 			{ key: 'Mod-i', run: toggleEmphasisCommand('*') },
 			indentWithTab,
@@ -175,7 +192,7 @@ function createExtensions(): Extension[] {
 			if (!update.docChanged) return;
 			const isRemote = update.transactions.some((tr) => tr.annotation(remoteChange));
 			if (isRemote) return;
-			pending = pending ? pending.compose(update.changes) : update.changes;
+			sync.local(update.changes);
 			scheduleFlush();
 		}),
 		EditorView.domEventHandlers({
@@ -214,16 +231,25 @@ function createView(text: string) {
 }
 
 function resetView(text: string) {
-	if (!view) {
-		createView(text);
-		return;
-	}
-	pending = null;
 	if (flushTimer) {
 		clearTimeout(flushTimer);
 		flushTimer = undefined;
 	}
-	view.setState(initialStateFor(text));
+	if (!view) {
+		createView(text);
+		return;
+	}
+	// The same document reloaded (a resync): keep the reader where they were.
+	// A fresh state would put the caret at the top and re-estimate every block's
+	// height, which moved the page by hundreds of pixels.
+	const { anchor, head } = view.state.selection.main;
+	const scroll = view.scrollSnapshot();
+	const fresh = initialStateFor(text);
+	const clamp = (pos: number) => Math.min(pos, fresh.doc.length);
+	const fits = fresh.doc.length >= view.state.doc.length;
+	view.setState(fresh);
+	// The snapshot names a document position; on a shorter text it may not exist.
+	view.dispatch({ selection: { anchor: clamp(anchor), head: clamp(head) }, effects: fits ? scroll : [] });
 }
 
 // The drawio file client cannot reach the host on its own (it is imported by
@@ -231,7 +257,14 @@ function resetView(text: string) {
 // poster this module already owns.
 setDrawioFilePoster((message) => postToHost(message as Parameters<typeof postToHost>[0]));
 
-onHostMessage((message) => {
+onHostMessage((received) => {
+	let message = received;
+	// A change from elsewhere is relative to the host's text, which lacks the
+	// local edits not yet acknowledged: map it onto the editor's text first, so
+	// every handler below (tracked changes included) sees editor positions.
+	if (message.type === 'externalUpdate' && view) {
+		message = { ...message, changes: sync.remote(message.changes, message.version, view.state.doc.length) };
+	}
 	// `drawioFile` replies are routed to whichever widget requested them, not
 	// handled by the switch below.
 	if (handleDrawioFileMessage(message)) return;
@@ -239,7 +272,7 @@ onHostMessage((message) => {
 	if (handleFeatureHostMessage(view, message)) return;
 	switch (message.type) {
 		case 'init':
-			baseVersion = message.version;
+			sync.reset(message.version);
 			lang = message.lang ?? 'markdown';
 			setImageBaseUri(message.baseUri);
 			applyUserCss(message.css);
@@ -249,20 +282,19 @@ onHostMessage((message) => {
 			resetView(message.text);
 			break;
 		case 'ackEdit':
-			baseVersion = message.version;
+			sync.ack(message.version);
+			break;
+		case 'editRejected':
+			// A change from elsewhere reached the host first; ours is rebased and resent.
+			if (!sync.rejected(message.version)) postToHost({ type: 'resync' });
 			break;
 		case 'externalUpdate': {
 			if (!view) return;
-			pending = null;
-			if (flushTimer) {
-				clearTimeout(flushTimer);
-				flushTimer = undefined;
-			}
+			// `message.changes` were made relative to the editor's text by onHostMessage below.
 			view.dispatch({
 				changes: message.changes,
 				annotations: remoteChange.of(true),
 			});
-			baseVersion = message.version;
 			break;
 		}
 		case 'codeTokens':
