@@ -2,6 +2,7 @@ import { StateEffect, StateField, type EditorState, type Extension } from '@code
 import { EditorView } from '@codemirror/view';
 import { getSearchQuery, openSearchPanel, searchPanelOpen } from '@codemirror/search';
 import { t } from '../shared/i18n';
+import { countLabel, currentMatch, listMatches, type MatchList } from './searchCount';
 
 /**
  * Makes a search match reveal the Markdown behind it.
@@ -261,7 +262,63 @@ function iconifyToggles(panel: HTMLElement): void {
 }
 
 
+const COUNT_CLASS = 'mlp-search-count';
+
+/**
+ * The match counter, placed right after the find field as in VS Code. Added
+ * before the rows are grouped, so it moves into the find row with the field.
+ */
+function addMatchCounter(panel: HTMLElement): void {
+	if (panel.querySelector(`.${COUNT_CLASS}`)) return;
+	const field = panel.querySelector('input[name="search"]');
+	if (!field) return;
+	const count = document.createElement('span');
+	count.className = COUNT_CLASS;
+	// Both forms are always in the DOM; CSS shows the short one in a narrow
+	// panel. Only the long one is announced.
+	const long = document.createElement('span');
+	long.className = 'mlp-search-count-long';
+	long.setAttribute('role', 'status');
+	long.setAttribute('aria-live', 'polite');
+	const short = document.createElement('span');
+	short.className = 'mlp-search-count-short';
+	short.setAttribute('aria-hidden', 'true');
+	count.append(long, short);
+	field.after(count);
+}
+
+/**
+ * The last count per editor, so the document is scanned again only when the
+ * query or the text changes; moving between matches only looks up the index.
+ */
+const matchLists = new WeakMap<EditorView, MatchList>();
+
+const matchCounter = EditorView.updateListener.of((update) => {
+	const view = update.view;
+	if (!searchPanelOpen(update.state)) {
+		matchLists.delete(view);
+		return;
+	}
+	const count = view.dom.querySelector(`.cm-search .${COUNT_CLASS}`) as HTMLElement | null;
+	if (!count) return;
+	const query = getSearchQuery(update.state);
+	let list = matchLists.get(view);
+	if (!list || list.doc !== update.state.doc || !list.query.eq(query)) {
+		list = listMatches(update.state, query);
+		matchLists.set(view, list);
+	}
+	const main = update.state.selection.main;
+	const label = countLabel(list, currentMatch(list, main.from, main.to));
+	const long = count.firstElementChild as HTMLElement;
+	const short = count.lastElementChild as HTMLElement;
+	if (long.textContent !== label.long) long.textContent = label.long;
+	if (short.textContent !== label.short) short.textContent = label.short;
+	count.classList.toggle('mlp-search-count-empty', !label.long);
+	count.classList.toggle('mlp-search-none', !!query.search && list.from.length === 0);
+});
+
 function decorateSearchPanel(view: EditorView, panel: HTMLElement): void {
+	addMatchCounter(panel);
 	// Short arrows keep navigation on the find line. Preserve the translated
 	// names for screen readers and tooltips rather than replacing their meaning.
 	for (const name of ['next', 'prev']) {
@@ -331,4 +388,6 @@ export const searchRevealExtension: Extension = [
 	markPanelMatches,
 	clearOnPanelClose,
 	replaceToggle,
+	// After replaceToggle, which adds the counter element to a new panel.
+	matchCounter,
 ];

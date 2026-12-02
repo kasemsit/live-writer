@@ -2,6 +2,10 @@
 
 Each `## <version>` section is used as the GitHub release notes by `plus/release.sh`.
 
+## 1.15.0
+
+- **Find shows how many matches there are.** Beside the find field (Ctrl+F): *5 results* while typing, *2 of 5* once next/previous lands on a match, *No results* in red. The count follows match case, whole word and regular expressions, and updates as the document changes. In a narrow pane it shows figures only (*2/5*). Counting stops at 20,000 (*20000+*).
+
 ## 1.14.0
 
 - **No more jumps while editing.** Editing a table cell or typing could make the page jump and the caret go to the top, and the cell being edited closed with what had been typed in it lost. Two causes, both fixed:

@@ -120,6 +120,11 @@ const en = {
 	'search.go': 'go',
 	'search.onLine': 'on line',
 	'search.toggleReplace': 'Toggle Replace',
+	// Match counter beside the find field: {0} = current match, {1} = total.
+	'search.matchOf': '{0} of {1}',
+	'search.results': '{0} results',
+	'search.oneResult': '1 result',
+	'search.noResults': 'No results',
 };
 
 /** A message key. Translations are checked against this at compile time. */
@@ -226,6 +231,10 @@ const ja: Record<MessageKey, string> = {
 	'search.go': '移動',
 	'search.onLine': '行',
 	'search.toggleReplace': '置換の表示を切り替え',
+	'search.matchOf': '{1} 件中 {0} 件目',
+	'search.results': '{0} 件',
+	'search.oneResult': '1 件',
+	'search.noResults': '結果なし',
 };
 
 const catalogs: Record<string, Partial<Record<MessageKey, string>>> = { ja };

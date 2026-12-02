@@ -1204,6 +1204,50 @@ table.mlp-frontmatter td pre {
 .cm-search .mlp-search-row-find .cm-textfield {
 	min-width: 0 !important;
 }
+/* Match counter after the find field ("3 of 17"). Tabular figures keep it from
+   jittering as the index changes; it never shrinks, so the field gives way. */
+.cm-search .mlp-search-count {
+	flex: 0 0 auto;
+	padding: 0 4px;
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+	color: var(--mlp-ui-soft);
+}
+.cm-search .mlp-search-count.mlp-search-count-empty {
+	display: none;
+}
+.cm-search .mlp-search-count.mlp-search-none {
+	color: var(--vscode-errorForeground, #f14c4c);
+}
+/* A narrow panel (a three-way split) shows the count in figures only ("2/5"),
+   so the find field keeps room to type in. The long form stays in the
+   accessibility tree, visually hidden, because it is the one announced.
+   The query measures the panel's content box: 398px at its full 38em, so the
+   words show in any pane wider than about 440px. Below 340px the words would
+   leave the Japanese find field under 90px. */
+.cm-panel.cm-search {
+	container: mlp-search / inline-size;
+}
+.cm-search .mlp-search-count-short {
+	display: none;
+}
+@container mlp-search (max-width: 340px) {
+	.cm-search .mlp-search-count {
+		padding: 0;
+	}
+	.cm-search .mlp-search-count-short {
+		display: inline;
+	}
+	.cm-search .mlp-search-count-long {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+}
 
 .cm-search .cm-textfield:focus,
 .cm-dialog .cm-textfield:focus {

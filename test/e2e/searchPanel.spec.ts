@@ -20,6 +20,26 @@ for (const locale of ['en', 'ja']) {
 				expect(box.x + box.width).toBeLessThanOrEqual(panel.x + panel.width);
 			}
 			await page.locator('.cm-search input[name="search"]').fill('needle');
+			// The panel commits its query on keyup, which `fill` does not send.
+			await page.locator('.cm-search input[name="search"]').press('End');
+			// The match counter fits on the same line too, in either language; a
+			// narrow panel shows it in figures only.
+			const count = row.locator('.mlp-search-count');
+			if (width >= 1000) {
+				await expect(count.locator('.mlp-search-count-long')).toBeVisible();
+				await expect(count.locator('.mlp-search-count-long')).toHaveText(locale === 'ja' ? '1 件' : '1 result');
+				await expect(count.locator('.mlp-search-count-short')).toBeHidden();
+			} else {
+				await expect(count.locator('.mlp-search-count-short')).toBeVisible();
+				await expect(count.locator('.mlp-search-count-short')).toHaveText('1');
+				// Still announced in words.
+				await expect(count.getByRole('status')).toHaveText(locale === 'ja' ? '1 件' : '1 result');
+			}
+			const countBox = (await count.boundingBox())!;
+			const fieldNow = (await row.locator('input[name="search"]').boundingBox())!;
+			expect(Math.abs(countBox.y + countBox.height / 2 - fieldNow.y - fieldNow.height / 2)).toBeLessThan(2);
+			expect(countBox.x + countBox.width).toBeLessThanOrEqual(panel.x + panel.width);
+			expect(fieldNow.width).toBeGreaterThanOrEqual(48);
 			await expect(row.locator('button[name="next"]')).toHaveAccessibleName(locale === 'ja' ? '次へ' : 'next');
 			await expect(row.locator('button[name="prev"]')).toHaveAttribute('title', locale === 'ja' ? '前へ' : 'previous');
 			await row.locator('button[name="next"]').click();
@@ -112,6 +132,45 @@ test.describe('find panel', () => {
 		});
 		expect(text).toContain('×');
 		expect(text).not.toContain('d7');
+	});
+
+	test('shows how many matches there are, and which one is selected', async ({ page }) => {
+		await mountEditor(page, 'needle one\n\n| needle | b |\n|---|---|\n| 1 | 2 |\n\nlast needle\n');
+		await openSearch(page);
+		const count = page.locator('.mlp-search-row-find .mlp-search-count');
+		const words = count.locator('.mlp-search-count-long');
+		await expect(count).toBeHidden();
+		await page.keyboard.type('needle');
+		await expect(words).toHaveText('3 results');
+		await page.keyboard.press('Enter');
+		await expect(words).toHaveText(/^[123] of 3$/);
+		const first = await words.textContent();
+		await page.keyboard.press('Enter');
+		await expect(words).not.toHaveText(first!);
+		await expect(words).toHaveText(/^[123] of 3$/);
+		await page.keyboard.type('x');
+		await expect(words).toHaveText('No results');
+		await expect(count).toHaveClass(/mlp-search-none/);
+		// The counter sits on the find line, between the field and the arrows.
+		const field = (await page.locator('.cm-search input[name="search"]').boundingBox())!;
+		const box = (await count.boundingBox())!;
+		const next = (await page.locator('.cm-search button[name="next"]').boundingBox())!;
+		expect(Math.abs(box.y + box.height / 2 - field.y - field.height / 2)).toBeLessThan(2);
+		expect(box.x).toBeGreaterThanOrEqual(field.x + field.width - 1);
+		expect(box.x + box.width).toBeLessThanOrEqual(next.x + 1);
+	});
+
+	test('the count follows the document', async ({ page }) => {
+		await openSearch(page);
+		await page.keyboard.type('needle');
+		const count = page.locator('.mlp-search-count-long');
+		await expect(count).toHaveText('1 result');
+		await page.keyboard.press('Escape');
+		await page.locator('.cm-content').click();
+		await page.keyboard.press('Control+End');
+		await page.keyboard.type('\nanother needle');
+		await openSearch(page);
+		await expect(count).toHaveText(/^(2 results|[12] of 2)$/);
 	});
 
 	test('Escape closes it', async ({ page }) => {
