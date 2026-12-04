@@ -12,7 +12,11 @@ if (-not $vsix) { throw "No .vsix next to install.ps1" }
 $code = Get-Command code -ErrorAction SilentlyContinue
 if (-not $code) { $code = Get-Command code.cmd -ErrorAction SilentlyContinue }
 if ($code) {
+  # Windows PowerShell 5.1 turns redirected stderr into a terminating error under
+  # 'Stop', and 'code' writes there when the old extension is not installed.
+  $ErrorActionPreference = 'Continue'
   foreach ($old in 't-shoot.markdown-live-preview-editor', 'local.markdown-live-preview-editor-claude') { & $code.Source --uninstall-extension $old 2>$null | Out-Null }
+  $ErrorActionPreference = 'Stop'
   & $code.Source --install-extension $vsix.FullName --force
 } else {
   Write-Warning "VS Code 'code' command not found. Install $($vsix.Name) by hand: Extensions > ... > Install from VSIX."
