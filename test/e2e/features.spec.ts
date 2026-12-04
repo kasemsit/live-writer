@@ -971,6 +971,24 @@ test('Rewrite with Claude: a mode from the submenu goes to the host, and titles 
 	await expect(page.locator('.mlp-paraphrase-note')).toBeHidden();
 });
 
+test('Rewrite with Claude: the title names the style file, and a click on it asks to open it', async ({ page }) => {
+	await mountEditor(page, '# T\n\nSome text.\n\nEnd.');
+	const from = '# T\n\n'.length;
+	await postToWebview(page, { type: 'runCommand', command: 'paraphrase', range: { from, to: from + 'Some text.'.length } });
+	await expect.poll(async () => (await posted(page)).some((m) => m.type === 'rewrite')).toBe(true);
+	const req = (await posted(page)).filter((m) => m.type === 'rewrite').at(-1)!;
+	const title = page.locator('.mlp-paraphrase-card .mlp-lp-title');
+	await expect(title).toHaveCSS('cursor', 'default');
+	const style = 'C:\\repo\\WRITING_STYLE.md';
+	await postToWebview(page, { type: 'rewriteResult', requestId: req.requestId, text: 'A text.', error: '', engine: 'Claude (WRITING_STYLE.md)', note: '', style });
+	await expect(title).toHaveText('Paraphrase with Claude (WRITING_STYLE.md)');
+	await expect(title).toHaveAttribute('title', `${style}\nClick to open the style file.`);
+	await expect(title).toHaveCSS('cursor', 'pointer');
+	await title.click();
+	expect(await lastDo(page)).toMatchObject({ action: 'openRewriteStyle' });
+	await expect(page.locator('.mlp-paraphrase-card')).toHaveCount(1);
+});
+
 test('Rewrite with Command: the mode goes to the host asking for the command, and Claude stays the default', async ({ page }) => {
 	await mountEditor(page, '# T\n\nข้อความเดิม\n\nEnd.');
 	const from = '# T\n\n'.length;

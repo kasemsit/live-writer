@@ -105,6 +105,10 @@ export enum ConfigurationTarget {
 	WorkspaceFolder = 3,
 }
 
+export enum ViewColumn {
+	Beside = -2,
+}
+
 export enum ProgressLocation {
 	Window = 10,
 }
@@ -141,6 +145,9 @@ export const fake = {
 	groupListeners: [] as Handler<unknown>[],
 	selectionListeners: [] as Handler<unknown>[],
 	warnings: [] as string[],
+	/** Information messages shown, and the button the next one is answered with. */
+	messages: [] as string[],
+	messageChoice: undefined as string | undefined,
 	quickPick: undefined as string | undefined,
 	quickPickItems: [] as unknown[],
 	reset(): void {
@@ -161,6 +168,8 @@ export const fake = {
 		this.selectionListeners.length = 0;
 		window.activeTextEditor = undefined;
 		this.warnings = [];
+		this.messages = [];
+		this.messageChoice = undefined;
 		this.quickPick = undefined;
 		this.quickPickItems = [];
 		workspace.workspaceFolders = [];
@@ -227,7 +236,10 @@ export const workspace = {
 	getConfiguration(section: string) {
 		return {
 			get<T>(key: string, fallback?: T): T {
-				return (setting(ConfigurationTarget.Global, section, key) as T) ?? (fallback as T);
+				// The most specific level wins, as in VS Code.
+				const levels = [ConfigurationTarget.WorkspaceFolder, ConfigurationTarget.Workspace, ConfigurationTarget.Global];
+				const value = levels.map((target) => setting(target, section, key)).find((v) => v !== undefined);
+				return (value as T) ?? (fallback as T);
 			},
 			inspect(key: string) {
 				return {
@@ -288,6 +300,10 @@ export const window = {
 	async showQuickPick(items: { label: string }[]) {
 		fake.quickPickItems = items;
 		return items.find((i) => i.label === fake.quickPick);
+	},
+	async showInformationMessage(message: string, ...items: string[]): Promise<string | undefined> {
+		fake.messages.push(message);
+		return items.find((i) => i === fake.messageChoice);
 	},
 	async showWarningMessage(message: string): Promise<undefined> {
 		fake.warnings.push(message);

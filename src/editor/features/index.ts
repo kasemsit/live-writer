@@ -60,7 +60,7 @@ export function handleFeatureMessage(
 			);
 			return true;
 		case 'rewrite':
-			void rewrite(message.text, isRewriteMode(message.mode) ? message.mode : 'polish', message.engine === 'command').then((r) => post({ type: 'rewriteResult', requestId: message.requestId, ...r }));
+			void rewrite(message.text, isRewriteMode(message.mode) ? message.mode : 'polish', message.engine === 'command', session.getDocument().uri).then((r) => post({ type: 'rewriteResult', requestId: message.requestId, ...r }));
 			return true;
 		case 'zoteroLinks':
 			void zoteroLinks(session.getDocument().uri, message.key).then((links) =>

@@ -2,7 +2,7 @@
   "name": "live-writer",
   "displayName": "Live Writer",
   "description": "Live Writer: write Markdown, LaTeX and Quarto in their rendered form. Obsidian-style wikilinks, callouts and footnotes; citations from your .bib, one click from the PDF in Zotero; TikZ pictures from your last build; Claude sees the selection and paraphrases it. Mermaid and draw.io drawn inline (formerly md-live-preview-plus).",
-  "version": "1.15.0",
+  "version": "1.16.0",
   "publisher": "kasemsit",
   "license": "MIT",
   "icon": "media/icon-128.png",
@@ -368,6 +368,15 @@
         "command": "liveWriter.plus.rewriteCommand.toThai",
         "title": "Translate to Thai",
         "category": "Live Writer"
+      },
+      {
+        "command": "liveWriter.plus.openSettings",
+        "title": "Live Writer Settings…"
+      },
+      {
+        "command": "liveWriter.plus.openRewriteSettings",
+        "title": "Rewrite Settings…",
+        "category": "Live Writer"
       }
     ],
     "menus": {
@@ -568,167 +577,67 @@
         {
           "command": "liveWriter.plus.askClaude",
           "when": "webviewId == 'liveWriter.editor' && mlpHasSelection",
-          "group": "1_plus_claude@1"
+          "group": "1_selection@1"
         },
         {
           "submenu": "liveWriter.rewrite",
           "when": "webviewId == 'liveWriter.editor' && mlpHasSelection",
-          "group": "1_plus_claude@2"
+          "group": "1_selection@2"
         },
         {
           "submenu": "liveWriter.rewriteCommand",
           "when": "webviewId == 'liveWriter.editor' && mlpHasSelection && liveWriter.hasRewriteCommand",
-          "group": "1_plus_claude@3"
+          "group": "1_selection@3"
         },
         {
-          "command": "liveWriter.plus.copyRichText",
-          "when": "webviewId == 'liveWriter.editor' && !mlpTex",
-          "group": "2_plus_copy@1"
-        },
-        {
-          "command": "liveWriter.plus.copyBlockLink",
-          "when": "webviewId == 'liveWriter.editor' && !mlpTex",
-          "group": "2_plus_copy@2"
-        },
-        {
-          "command": "liveWriter.plus.copyTex",
-          "when": "webviewId == 'liveWriter.editor' && mlpMath",
-          "group": "2_plus_copy@3"
-        },
-        {
-          "command": "liveWriter.plus.table.copyTsv",
-          "when": "webviewId == 'liveWriter.editor' && mlpTable",
-          "group": "2_plus_copy@4"
+          "submenu": "liveWriter.search",
+          "when": "webviewId == 'liveWriter.editor' && mlpHasSelection",
+          "group": "1_selection@4"
         },
         {
           "command": "liveWriter.plus.openLinkBeside",
           "when": "webviewId == 'liveWriter.editor' && mlpLink",
-          "group": "3_plus_open@1"
+          "group": "2_here@1"
         },
         {
           "command": "liveWriter.plus.openInZotero",
           "when": "webviewId == 'liveWriter.editor' && mlpCite",
-          "group": "3_plus_open@2"
-        },
-        {
-          "command": "liveWriter.plus.openAsTextHere",
-          "when": "webviewId == 'liveWriter.editor'",
-          "group": "3_plus_open@2"
-        },
-        {
-          "command": "liveWriter.plus.openInObsidian",
-          "when": "webviewId == 'liveWriter.editor' && !mlpTex",
-          "group": "3_plus_open@3"
-        },
-        {
-          "command": "liveWriter.plus.addReviewComment",
-          "when": "webviewId == 'liveWriter.editor'",
-          "group": "4_plus_edit@1"
-        },
-        {
-          "command": "liveWriter.plus.renumberFootnotes",
-          "when": "webviewId == 'liveWriter.editor' && mlpHasFootnotes",
-          "group": "4_plus_edit@2"
-        },
-        {
-          "command": "liveWriter.plus.table.insertRowAbove",
-          "when": "webviewId == 'liveWriter.editor' && mlpTable",
-          "group": "5_plus_table@1"
-        },
-        {
-          "command": "liveWriter.plus.table.insertRowBelow",
-          "when": "webviewId == 'liveWriter.editor' && mlpTable",
-          "group": "5_plus_table@2"
-        },
-        {
-          "command": "liveWriter.plus.table.insertColumnLeft",
-          "when": "webviewId == 'liveWriter.editor' && mlpTable",
-          "group": "5_plus_table@3"
-        },
-        {
-          "command": "liveWriter.plus.table.insertColumnRight",
-          "when": "webviewId == 'liveWriter.editor' && mlpTable",
-          "group": "5_plus_table@4"
-        },
-        {
-          "command": "liveWriter.plus.table.deleteRow",
-          "when": "webviewId == 'liveWriter.editor' && mlpTable",
-          "group": "5_plus_table@5"
-        },
-        {
-          "command": "liveWriter.plus.table.deleteColumn",
-          "when": "webviewId == 'liveWriter.editor' && mlpTable",
-          "group": "5_plus_table@6"
-        },
-        {
-          "command": "liveWriter.plus.table.sortAscending",
-          "when": "webviewId == 'liveWriter.editor' && mlpTable",
-          "group": "5_plus_table@7"
-        },
-        {
-          "command": "liveWriter.plus.table.sortDescending",
-          "when": "webviewId == 'liveWriter.editor' && mlpTable",
-          "group": "5_plus_table@8"
-        },
-        {
-          "command": "liveWriter.plus.searchGoogle",
-          "when": "webviewId == 'liveWriter.editor' && mlpHasSelection",
-          "group": "1_plus_search@1"
-        },
-        {
-          "command": "liveWriter.plus.searchScholar",
-          "when": "webviewId == 'liveWriter.editor' && mlpHasSelection",
-          "group": "1_plus_search@2"
-        },
-        {
-          "command": "liveWriter.plus.textLarger",
-          "when": "webviewId == 'liveWriter.editor'",
-          "group": "7_plus_view@1"
-        },
-        {
-          "command": "liveWriter.plus.textSmaller",
-          "when": "webviewId == 'liveWriter.editor'",
-          "group": "7_plus_view@2"
-        },
-        {
-          "command": "liveWriter.plus.textReset",
-          "when": "webviewId == 'liveWriter.editor'",
-          "group": "7_plus_view@3"
-        },
-        {
-          "command": "liveWriter.plus.pageWider",
-          "when": "webviewId == 'liveWriter.editor'",
-          "group": "7_plus_view@4"
-        },
-        {
-          "command": "liveWriter.plus.pageNarrower",
-          "when": "webviewId == 'liveWriter.editor'",
-          "group": "7_plus_view@5"
-        },
-        {
-          "command": "liveWriter.plus.pageWidthReset",
-          "when": "webviewId == 'liveWriter.editor'",
-          "group": "7_plus_view@6"
-        },
-        {
-          "command": "liveWriter.plus.insertCitation",
-          "when": "webviewId == 'liveWriter.editor'",
-          "group": "3_plus_open@3"
+          "group": "2_here@2"
         },
         {
           "command": "liveWriter.plus.showInPdf",
           "when": "webviewId == 'liveWriter.editor' && mlpTex",
-          "group": "3_plus_open@0"
+          "group": "2_here@3"
         },
         {
-          "command": "liveWriter.plus.build",
+          "submenu": "liveWriter.latex",
           "when": "webviewId == 'liveWriter.editor' && mlpTex",
-          "group": "3_plus_open@1"
+          "group": "2_here@4"
         },
         {
-          "command": "liveWriter.plus.buildWithRecipe",
-          "when": "webviewId == 'liveWriter.editor' && mlpTex",
-          "group": "3_plus_open@2"
+          "submenu": "liveWriter.table",
+          "when": "webviewId == 'liveWriter.editor' && mlpTable",
+          "group": "2_here@5"
+        },
+        {
+          "submenu": "liveWriter.copyAs",
+          "when": "webviewId == 'liveWriter.editor' && (!mlpTex || mlpMath)",
+          "group": "3_more@1"
+        },
+        {
+          "submenu": "liveWriter.citeNotes",
+          "when": "webviewId == 'liveWriter.editor'",
+          "group": "3_more@2"
+        },
+        {
+          "submenu": "liveWriter.view",
+          "when": "webviewId == 'liveWriter.editor'",
+          "group": "3_more@3"
+        },
+        {
+          "command": "liveWriter.plus.openSettings",
+          "when": "webviewId == 'liveWriter.editor'",
+          "group": "4_settings@1"
         }
       ],
       "liveWriter.rewrite": [
@@ -751,6 +660,10 @@
         {
           "command": "liveWriter.plus.rewriteToThai",
           "group": "2_translate@4"
+        },
+        {
+          "command": "liveWriter.plus.openRewriteSettings",
+          "group": "3_settings@1"
         }
       ],
       "liveWriter.rewriteCommand": [
@@ -779,10 +692,135 @@
           "when": "liveWriter.rewriteCommand.toThai",
           "group": "2_translate@4"
         }
+      ],
+      "liveWriter.search": [
+        {
+          "command": "liveWriter.plus.searchGoogle",
+          "group": "1@1"
+        },
+        {
+          "command": "liveWriter.plus.searchScholar",
+          "group": "1@2"
+        }
+      ],
+      "liveWriter.latex": [
+        {
+          "command": "liveWriter.plus.build",
+          "group": "1@1"
+        },
+        {
+          "command": "liveWriter.plus.buildWithRecipe",
+          "group": "1@2"
+        }
+      ],
+      "liveWriter.table": [
+        {
+          "command": "liveWriter.plus.table.insertRowAbove",
+          "group": "1_insert@1"
+        },
+        {
+          "command": "liveWriter.plus.table.insertRowBelow",
+          "group": "1_insert@2"
+        },
+        {
+          "command": "liveWriter.plus.table.insertColumnLeft",
+          "group": "1_insert@3"
+        },
+        {
+          "command": "liveWriter.plus.table.insertColumnRight",
+          "group": "1_insert@4"
+        },
+        {
+          "command": "liveWriter.plus.table.deleteRow",
+          "group": "2_delete@1"
+        },
+        {
+          "command": "liveWriter.plus.table.deleteColumn",
+          "group": "2_delete@2"
+        },
+        {
+          "command": "liveWriter.plus.table.sortAscending",
+          "group": "3_sort@1"
+        },
+        {
+          "command": "liveWriter.plus.table.sortDescending",
+          "group": "3_sort@2"
+        },
+        {
+          "command": "liveWriter.plus.table.copyTsv",
+          "group": "4_copy@1"
+        }
+      ],
+      "liveWriter.copyAs": [
+        {
+          "command": "liveWriter.plus.copyRichText",
+          "when": "!mlpTex",
+          "group": "1@1"
+        },
+        {
+          "command": "liveWriter.plus.copyBlockLink",
+          "when": "!mlpTex",
+          "group": "1@2"
+        },
+        {
+          "command": "liveWriter.plus.copyTex",
+          "when": "mlpMath",
+          "group": "1@3"
+        }
+      ],
+      "liveWriter.citeNotes": [
+        {
+          "command": "liveWriter.plus.insertCitation",
+          "group": "1@1"
+        },
+        {
+          "command": "liveWriter.plus.addReviewComment",
+          "group": "1@2"
+        },
+        {
+          "command": "liveWriter.plus.renumberFootnotes",
+          "when": "mlpHasFootnotes",
+          "group": "2@1"
+        }
+      ],
+      "liveWriter.view": [
+        {
+          "command": "liveWriter.plus.openAsTextHere",
+          "group": "1_open@1"
+        },
+        {
+          "command": "liveWriter.plus.openInObsidian",
+          "when": "!mlpTex",
+          "group": "1_open@2"
+        },
+        {
+          "command": "liveWriter.plus.textLarger",
+          "group": "2_text@1"
+        },
+        {
+          "command": "liveWriter.plus.textSmaller",
+          "group": "2_text@2"
+        },
+        {
+          "command": "liveWriter.plus.textReset",
+          "group": "2_text@3"
+        },
+        {
+          "command": "liveWriter.plus.pageWider",
+          "group": "3_width@1"
+        },
+        {
+          "command": "liveWriter.plus.pageNarrower",
+          "group": "3_width@2"
+        },
+        {
+          "command": "liveWriter.plus.pageWidthReset",
+          "group": "3_width@3"
+        }
       ]
     },
     "configuration": {
-      "title": "Markdown Live Preview",
+      "title": "Live Writer",
       "properties": {
         "liveWriter.codeTheme": {
           "type": "string",
@@ -865,6 +903,12 @@
           "type": "string",
           "default": "",
           "markdownDescription": "Live Writer: the Claude model for *Rewrite with Claude* (a name or an alias such as `sonnet` or `opus`). Empty uses Claude Code's default."
+        },
+        "liveWriter.plus.rewriteStyleFile": {
+          "type": "string",
+          "default": "",
+          "scope": "resource",
+          "markdownDescription": "Live Writer: a text or Markdown file that describes how you write, which *Rewrite with Claude* follows. A path from the workspace folder, an absolute path, or `~/…`. YAML front matter is not sent; at most 20,000 characters. Empty uses no style guide."
         },
         "liveWriter.plus.tikzCompile": {
           "type": "boolean",
@@ -958,6 +1002,30 @@
       {
         "id": "liveWriter.rewriteCommand",
         "label": "Rewrite with Command"
+      },
+      {
+        "id": "liveWriter.search",
+        "label": "Search the Web"
+      },
+      {
+        "id": "liveWriter.latex",
+        "label": "LaTeX"
+      },
+      {
+        "id": "liveWriter.table",
+        "label": "Table"
+      },
+      {
+        "id": "liveWriter.copyAs",
+        "label": "Copy As"
+      },
+      {
+        "id": "liveWriter.citeNotes",
+        "label": "Citations and Notes"
+      },
+      {
+        "id": "liveWriter.view",
+        "label": "View"
       }
     ]
   },

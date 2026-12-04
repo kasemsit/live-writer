@@ -2,6 +2,13 @@
 
 Each `## <version>` section is used as the GitHub release notes by `plus/release.sh`.
 
+## 1.16.0
+
+- **Settings are one click away.** Right-click, *Live Writer Settings…* opens the Settings editor on this extension, and *Rewrite with Claude*, *Rewrite Settings…* on the rewrite settings, with a message that names the style file the document uses and where it is set (a folder's or the workspace's value does not show on the user tab). The section there is now called *Live Writer* (it was *Markdown Live Preview*).
+- **A shorter right-click menu.** The top level keeps *Ask Claude*, *Rewrite*, and what fits the spot (open a link or a Zotero PDF, *Show in PDF*). The rest is grouped: *Search the Web*, *LaTeX*, *Table*, *Copy As*, *Citations and Notes* and *View* (open as text or in Obsidian, text size, page width). No command was removed.
+- **Rewrite with Claude can follow your writing style.** `liveWriter.plus.rewriteStyleFile` names a style guide (per workspace if you wish). The card's title shows the file name, its full path on hover, and a click opens the file. If the file is set but cannot be read, is empty or is longer than 20,000 characters, the card says so and nothing is sent.
+- **The Windows installer runs to the end.** `install.ps1` stopped on Windows PowerShell 5.1 when there was no old extension to remove.
+
 ## 1.15.0
 
 - **Find shows how many matches there are.** Beside the find field (Ctrl+F): *5 results* while typing, *2 of 5* once next/previous lands on a match, *No results* in red. The count follows match case, whole word and regular expressions, and updates as the document changes. In a narrow pane it shows figures only (*2/5*). Counting stops at 20,000 (*20000+*).

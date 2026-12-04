@@ -18,7 +18,7 @@ What Live Writer adds:
   - A link to a note that does not exist is shown faint.
 - **Backlinks**: a sidebar view lists the notes that link to the one you are reading, each with the line that does it. A draft citing `[@key]` counts as a link to `@key.md`.
 - **Pandoc citations** `[@key]`: each key links to its `@key` reference note, with hover and click as for wikilinks. A key with no note is drawn faint.
-- **A right-click menu** that offers what fits the spot:
+- **A right-click menu** that offers what fits the spot, grouped into short submenus (*Search the Web*, *LaTeX*, *Table*, *Copy As*, *Citations and Notes*, *View*):
   - copy a block link (adds the `^id` for you), copy as rich text for Word, add a REVIEW comment, ask Claude about the selection;
   - search Google or Google Scholar for the selection;
   - open a link to the side, copy a formula's TeX;
@@ -56,7 +56,7 @@ What Live Writer adds:
   - `[@chen2015]` reads *(Chen, 2015)* and `@chen2015` *Chen (2015)*, from the `.bib` that `bibliography:` names, in the `csl:` style (APA or Chicago author-date) and the `lang:` of the project. Hover for the entry. A presentation (`format: revealjs`, `beamer`, `pptx`) shows as numbered slide cards, with its title slide, coloured section slides, pauses and speaker notes; `::: {.columns}` sits side by side (`</>` for the source). `::: {#refs}` shows the reference list in APA: every entry with `nocite: '@*'`, else those cited plus the `nocite:` names.
   - `{#sec-id}` after a heading is hidden, and callout titles stay out of the Outline.
   - A heading or image that Pandoc joins to the line above or below it is flagged. Quarto would print the heading as `## …` and leave the figure unnumbered.
-- **Rewrite with Claude (or with a command of your own, `liveWriter.plus.rewriteCommands`)** (right-click on a selection): *Paraphrase*, *Tighten*, *More Formal*, *Translate to English*, *Translate to Thai*. Meaning, terms, numbers, citations and markup are kept; replace the passage or copy the result from the card. The model is `liveWriter.plus.claudeModel`. Needs Claude Code signed in (`claude -p` is run without tools or your settings).
+- **Rewrite with Claude (or with a command of your own, `liveWriter.plus.rewriteCommands`)** (right-click on a selection): *Paraphrase*, *Tighten*, *More Formal*, *Translate to English*, *Translate to Thai*. Meaning, terms, numbers, citations and markup are kept; replace the passage or copy the result from the card. The model is `liveWriter.plus.claudeModel`, and `liveWriter.plus.rewriteStyleFile` names a style guide of your own for Claude to follow; the card's title shows that file, and a click opens it. *Rewrite Settings…* in the same submenu opens these settings and says which style file the document uses and where it is set, and *Live Writer Settings…* in the right-click menu opens them all. Needs Claude Code signed in (`claude -p` is run without tools or your settings).
 - **Font:** the setting `liveWriter.plus.fontFamily` (e.g. `Sarabun, sans-serif`) sets the text font; code and formulas keep theirs.
 - **Fold sections and follow the Outline:** a chevron beside each heading folds its section; the Outline view marks the heading the caret is under.
 - **Insert Citation from Zotero** (Ctrl+Alt+C): pick works in Zotero's citation picker; they go in at the caret as `[@key]` or `\cite{key}`. Needs Better BibTeX.
@@ -114,7 +114,7 @@ Later releases update it.
 |---|---|---|
 | `liveWriter.plus.shareSelectionWithClaude` | `true` | Writes the selection to `~/.claude/live-preview-selection.json`, only if `~/.claude` exists. |
 | `liveWriter.plus.checkForUpdates` | `true` | Once a day, asks `api.github.com` for the latest release. |
-| `liveWriter.plus.pageWidth` | `0` | Width of the reading column in em; `0` keeps the theme's. Right-click → *Wider Page* / *Narrower Page*. |
+| `liveWriter.plus.pageWidth` | `0` | Width of the reading column in em; `0` keeps the theme's. Right-click → *View* → *Wider Page* / *Narrower Page*. |
 
 The keybinding for **Insert Footnote** can be changed in *Keyboard Shortcuts*. Search for
 `liveWriter.plus.insertFootnote`.

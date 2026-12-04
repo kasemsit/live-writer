@@ -651,6 +651,8 @@ body.vscode-dark .mlp-track-del { color: rgb(252, 165, 165); }
 .cm-line.mlp-q-joined .mlp-q-warning { text-decoration: none; }
 /* Paraphrase with Claude (plus/paraphrase.ts). */
 .mlp-paraphrase-card { max-width: min(640px, 90vw); }
+/* The title opens something only when it names a style file. */
+.mlp-paraphrase-card > .mlp-lp-title:not(.mlp-paraphrase-style) { cursor: default; text-decoration: none; }
 .mlp-paraphrase-text { padding: 0.5em 0.9em; white-space: pre-wrap; line-height: 1.5; }
 .mlp-paraphrase-text.mlp-paraphrase-error { color: var(--vscode-errorForeground, #d1242f); }
 .mlp-paraphrase-card > .mlp-zotero-row { padding: 0 0.9em 0.6em; }

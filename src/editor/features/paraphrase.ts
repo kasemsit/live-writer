@@ -15,6 +15,10 @@ import { REWRITE_MODES, rewritePrompt, type RewriteMode } from '../../shared/rew
  * the *Rewrite with Command* submenu): any program that reads the passage on
  * stdin and writes the rewrite on stdout. If it fails, the card says why; the
  * passage is never sent to Claude instead.
+ *
+ * `liveWriter.plus.rewriteStyleFile` names a style guide of the author's that
+ * Claude follows. If it is set but cannot be used, nothing is sent: a rewrite
+ * without the style would pass for one with it.
  */
 
 export interface RewriteResult {
@@ -24,9 +28,13 @@ export interface RewriteResult {
 	engine: string;
 	/** A warning the engine printed while succeeding, e.g. that the output looks summarised. */
 	note: string;
+	/** The full path of the style file Claude followed, when there was one. */
+	style?: string;
 }
 
 const COMMAND_TIMEOUT_MS = 300_000;
+// The guide travels on the command line, which Windows caps at 32,767 characters.
+const MAX_STYLE_CHARS = 20_000;
 
 /** The command configured for `mode`, or null for Claude. */
 function commandFor(mode: RewriteMode): string | null {
@@ -91,12 +99,79 @@ export function runRewriteCommand(command: string, text: string, mode: RewriteMo
 }
 
 /**
+ * The style file set for `document`, or null. A relative path is read from the
+ * document's workspace folder.
+ */
+function styleFileUri(document?: vscode.Uri): vscode.Uri | null {
+	const setting = String(vscode.workspace.getConfiguration('liveWriter', document).get('plus.rewriteStyleFile', '') ?? '').trim();
+	if (!setting) return null;
+	const file = /^~[\\/]/.test(setting) ? path.join(os.homedir(), setting.slice(2)) : setting;
+	const folder = (document && vscode.workspace.getWorkspaceFolder(document)) ?? vscode.workspace.workspaceFolders?.[0];
+	const base = folder?.uri ?? (document && vscode.Uri.joinPath(document, '..'));
+	return path.isAbsolute(file) || !base ? vscode.Uri.file(file) : vscode.Uri.joinPath(base, file.replace(/\\/g, '/'));
+}
+
+/** Opens the style file set for `document` beside it (a click on the card's title). */
+export async function openStyleFile(document: vscode.Uri): Promise<void> {
+	const uri = styleFileUri(document);
+	if (uri) await vscode.commands.executeCommand('vscode.open', uri, vscode.ViewColumn.Beside);
+}
+
+/**
+ * Says which style file Rewrite with Claude follows for `document` and where it
+ * is set: the Settings editor opens on the user tab, whose field stays empty
+ * when a folder or the workspace sets the file.
+ */
+export async function reportStyleInUse(document: vscode.Uri): Promise<void> {
+	const uri = styleFileUri(document);
+	if (!uri) return;
+	const set = vscode.workspace.getConfiguration('liveWriter', document).inspect<string>('plus.rewriteStyleFile');
+	const folder = vscode.workspace.getWorkspaceFolder(document);
+	let where = 'your user settings';
+	let command: [string, ...unknown[]] = ['workbench.action.openSettingsJson'];
+	if (set?.workspaceFolderValue !== undefined && folder) {
+		where = `the settings of the folder ${folder.name}`;
+		command = ['vscode.open', vscode.Uri.joinPath(folder.uri, '.vscode', 'settings.json')];
+	} else if (set?.workspaceValue !== undefined) {
+		where = 'the workspace settings';
+		command = ['workbench.action.openWorkspaceSettingsFile'];
+	}
+	const openStyle = 'Open Style File';
+	const openSetting = 'Open Setting File';
+	const message = `Rewrite with Claude follows ${path.basename(uri.fsPath)} for ${path.basename(document.fsPath)}, set in ${where}.`;
+	const choice = await vscode.window.showInformationMessage(message, openStyle, openSetting);
+	if (choice === openStyle) await openStyleFile(document);
+	if (choice === openSetting) await vscode.commands.executeCommand(...command);
+}
+
+/** The style guide for `document`, without its YAML front matter; null when no file is set. */
+async function styleGuide(document?: vscode.Uri): Promise<{ path: string; text: string } | { error: string } | null> {
+	const uri = styleFileUri(document);
+	if (!uri) return null;
+	let text: string;
+	try {
+		text = new TextDecoder().decode(await vscode.workspace.fs.readFile(uri));
+	} catch {
+		return { error: `The style file cannot be read: ${uri.fsPath} (liveWriter.plus.rewriteStyleFile).` };
+	}
+	text = text.replace(/^\uFEFF/, '').replace(/^---\r?\n[\s\S]*?\r?\n---[ \t]*(\r?\n|$)/, '').trim();
+	if (!text) return { error: `The style file is empty: ${uri.fsPath}.` };
+	if (text.length > MAX_STYLE_CHARS) return { error: `The style file is too long (${text.length} characters; at most ${MAX_STYLE_CHARS}): ${uri.fsPath}.` };
+	return { path: uri.fsPath, text };
+}
+
+/**
  * The rewrite for `mode`, by Claude (*Rewrite with Claude*) or by the mode's
  * command (*Rewrite with Command*). Each engine only ever gets the passages
  * sent to it: a command that fails, or is not set, is reported, not replaced.
  */
-export async function rewrite(text: string, mode: RewriteMode, useCommand = false): Promise<RewriteResult> {
-	if (!useCommand) return { ...(await paraphrase(text, mode)), engine: 'Claude', note: '' };
+export async function rewrite(text: string, mode: RewriteMode, useCommand = false, document?: vscode.Uri): Promise<RewriteResult> {
+	if (!useCommand) {
+		const style = await styleGuide(document);
+		if (style && 'error' in style) return { text: '', error: style.error, engine: 'Claude', note: '' };
+		const engine = style ? `Claude (${path.basename(style.path)})` : 'Claude';
+		return { ...(await paraphrase(text, mode, style?.text)), engine, note: '', style: style?.path };
+	}
 	// The passage was sent to the command on purpose: when it fails, say why and
 	// leave it there. It is never passed on to Claude instead.
 	const label = commandLabel();
@@ -114,9 +189,9 @@ function claudeCommand(): string {
 		: path.join(os.homedir(), '.local', 'bin', 'claude');
 }
 
-export function paraphrase(text: string, mode: RewriteMode = 'polish'): Promise<{ text: string; error: string }> {
+export function paraphrase(text: string, mode: RewriteMode = 'polish', style = ''): Promise<{ text: string; error: string }> {
 	return new Promise((resolve) => {
-		const args = ['-p', '--tools', '', '--no-session-persistence', '--setting-sources', 'project', '--output-format', 'text', '--system-prompt', rewritePrompt(mode)];
+		const args = ['-p', '--tools', '', '--no-session-persistence', '--setting-sources', 'project', '--output-format', 'text', '--system-prompt', rewritePrompt(mode, style)];
 		// liveWriter.plus.claudeModel: a model name or alias (sonnet, opus); empty leaves Claude Code's default.
 		const model = String(vscode.workspace.getConfiguration('liveWriter').get('plus.claudeModel', '') ?? '').trim();
 		if (/^[\w.:-]+$/.test(model)) args.push('--model', model);

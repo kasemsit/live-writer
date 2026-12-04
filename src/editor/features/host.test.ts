@@ -17,11 +17,12 @@ vi.mock('node:child_process', () => ({
 	},
 }));
 
+import { registerContextMenu } from './contextMenu';
 import { zoteroLinks } from './zotero';
 import { readQuartoProject, stopWatchingQuartoProject, watchQuartoProject } from './quartoProject';
 import { migrateSettings } from './migrate';
 import { caywUrl, pickCitation } from './cite';
-import { paraphrase, registerRewriteCommandContext, rewrite } from './paraphrase';
+import { openStyleFile, paraphrase, registerRewriteCommandContext, rewrite } from './paraphrase';
 import { TexSession } from './tex';
 import { showInPdf } from './showInPdf';
 import { buildLatex, buildWithRecipe, viewPdf } from './build';
@@ -129,6 +130,57 @@ describe('migrateSettings', () => {
 	});
 });
 
+describe('Live Writer Settings', () => {
+	it('opens the Settings editor on this extension, or on its rewrite settings', async () => {
+		const context = { subscriptions: [], extension: { id: 'kasemsit.live-writer' } };
+		registerContextMenu(context as never, () => true, () => undefined);
+		const registered = (vscode.commands as unknown as { registered: Map<string, () => Promise<unknown>> }).registered;
+		fake.executed = [];
+		await registered.get('liveWriter.plus.openSettings')!();
+		await registered.get('liveWriter.plus.openRewriteSettings')!();
+		expect(fake.executed).toEqual([
+			['workbench.action.openSettings', '@ext:kasemsit.live-writer'],
+			['workbench.action.openSettings', '@ext:kasemsit.live-writer rewrite'],
+		]);
+	});
+});
+
+describe('Rewrite Settings', () => {
+	const run = async (document: vscode.Uri | undefined) => {
+		registerContextMenu({ subscriptions: [], extension: { id: 'kasemsit.live-writer' } } as never, () => true, () => document);
+		const registered = (vscode.commands as unknown as { registered: Map<string, () => Promise<unknown>> }).registered;
+		await registered.get('liveWriter.plus.openRewriteSettings')!();
+	};
+	const key = 'liveWriter.plus.rewriteStyleFile';
+
+	it('says which style file the document uses and where it is set, and opens that setting', async () => {
+		workspaceWith('/ws');
+		fake.settings.set(`${vscode.ConfigurationTarget.Global}:${key}`, 'global.md');
+		fake.settings.set(`${vscode.ConfigurationTarget.WorkspaceFolder}:${key}`, 'WRITING_STYLE.md');
+		fake.messageChoice = 'Open Setting File';
+		await run(vscode.Uri.file('/ws/manuscript/paper.tex'));
+		expect(fake.messages).toEqual(['Rewrite with Claude follows WRITING_STYLE.md for paper.tex, set in the settings of the folder ws.']);
+		expect(fake.executed.at(-1)).toEqual(['vscode.open', vscode.Uri.file('/ws/.vscode/settings.json')]);
+	});
+
+	it('opens the style file itself on request', async () => {
+		workspaceWith('/ws');
+		fake.settings.set(`${vscode.ConfigurationTarget.Global}:${key}`, 'Voice.md');
+		fake.messageChoice = 'Open Style File';
+		await run(vscode.Uri.file('/ws/a.md'));
+		expect(fake.messages[0]).toMatch(/set in your user settings\.$/);
+		expect(fake.executed.at(-1)).toEqual(['vscode.open', vscode.Uri.file('/ws/Voice.md'), vscode.ViewColumn.Beside]);
+	});
+
+	it('says nothing without a style file, or without a document', async () => {
+		workspaceWith('/ws');
+		await run(vscode.Uri.file('/ws/a.md'));
+		fake.settings.set(`${vscode.ConfigurationTarget.Global}:${key}`, 'Voice.md');
+		await run(undefined);
+		expect(fake.messages).toHaveLength(0);
+	});
+});
+
 describe('Insert Citation from Zotero', () => {
 	it('asks Better BibTeX for Pandoc citations, or for \\cite in LaTeX', async () => {
 		expect(caywUrl(vscode.Uri.file('/p/a.qmd'))).toMatch(/format=pandoc&brackets=1$/);
@@ -180,6 +232,48 @@ describe('paraphrase', () => {
 		await paraphrase('Text.', 'tighten');
 		expect(args).not.toContain('--model');
 		expect(args[args.indexOf('--system-prompt') + 1]).toMatch(/^Make the passage shorter/);
+	});
+
+	it('follows liveWriter.plus.rewriteStyleFile, read from the workspace folder without its front matter', async () => {
+		let args: string[] = [];
+		proc.spawn = (_cmd, a) => {
+			args = a;
+			return child('Done.', 0);
+		};
+		workspaceWith('/ws');
+		fake.file('/ws/style/Voice.md', '---\ntags: [x]\n---\nUse since for causes.\n');
+		fake.settings.set(`${vscode.ConfigurationTarget.Global}:liveWriter.plus.rewriteStyleFile`, 'style/Voice.md');
+		const result = await rewrite('Text.', 'polish', false, vscode.Uri.file('/ws/notes/a.md'));
+		expect(result).toMatchObject({ text: 'Done.', engine: 'Claude (Voice.md)', style: '/ws/style/Voice.md' });
+		const prompt = args[args.indexOf('--system-prompt') + 1];
+		expect(prompt).toMatch(/^Paraphrase the passage/);
+		expect(prompt).toContain('<style_guide>\nUse since for causes.\n</style_guide>');
+		expect(prompt).not.toContain('tags:');
+	});
+
+	it('opens the style file beside the document, and nothing when none is set', async () => {
+		workspaceWith('/ws');
+		await openStyleFile(vscode.Uri.file('/ws/notes/a.md'));
+		expect(fake.executed).toHaveLength(0);
+		fake.settings.set(`${vscode.ConfigurationTarget.Global}:liveWriter.plus.rewriteStyleFile`, 'style/Voice.md');
+		await openStyleFile(vscode.Uri.file('/ws/notes/a.md'));
+		expect(fake.executed).toEqual([['vscode.open', vscode.Uri.file('/ws/style/Voice.md'), vscode.ViewColumn.Beside]]);
+	});
+
+	it('sends nothing when the style file is set but unusable', async () => {
+		let calls = 0;
+		proc.spawn = () => {
+			calls++;
+			return child('x', 0);
+		};
+		workspaceWith('/ws');
+		fake.settings.set(`${vscode.ConfigurationTarget.Global}:liveWriter.plus.rewriteStyleFile`, 'missing.md');
+		expect((await rewrite('Text.', 'polish')).error).toMatch(/cannot be read/);
+		fake.file('/ws/missing.md', 'x'.repeat(20_001));
+		expect((await rewrite('Text.', 'polish')).error).toMatch(/too long/);
+		fake.file('/ws/missing.md', '---\na: 1\n---\n');
+		expect((await rewrite('Text.', 'polish')).error).toMatch(/empty/);
+		expect(calls).toBe(0);
 	});
 
 	it('reports a failure instead of inserting nothing', async () => {

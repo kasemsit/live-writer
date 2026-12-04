@@ -4,6 +4,7 @@ import type { MenuCommand, FeatureEditorToHostMessage, FeatureHostToEditorMessag
 import { linkTexts, NOTE_EXT } from '../../shared/links';
 import { ZOTERO_LINK } from '../../shared/zotero';
 import { showInPdf } from './showInPdf';
+import { openStyleFile, reportStyleInUse } from './paraphrase';
 import { listNotes, openWikilink, type EditorSession } from './wikiOpen';
 import { texSessionOf } from './tex';
 
@@ -74,7 +75,15 @@ export function registerContextMenu(
 			}),
 		);
 	}
+	// The Settings editor, showing this extension's settings only.
+	const openSettings = (query: string) => () => vscode.commands.executeCommand('workbench.action.openSettings', `@ext:${context.extension.id} ${query}`.trim());
 	context.subscriptions.push(
+		vscode.commands.registerCommand('liveWriter.plus.openSettings', openSettings('')),
+		vscode.commands.registerCommand('liveWriter.plus.openRewriteSettings', async () => {
+			const document = activeDocument(); // before the Settings editor takes the focus
+			await openSettings('rewrite')();
+			if (document) await reportStyleInUse(document);
+		}),
 		vscode.commands.registerCommand('liveWriter.plus.askClaude', async () => {
 			if (!vscode.workspace.getConfiguration('liveWriter').get('plus.shareSelectionWithClaude', true)) {
 				void vscode.window.showWarningMessage('Sharing the selection with Claude is turned off (liveWriter.plus.shareSelectionWithClaude).');
@@ -143,6 +152,10 @@ export async function handleHostAction(session: EditorSession, message: Extract<
 			return;
 		case 'openZotero':
 			if (ZOTERO_LINK.test(message.url)) await vscode.env.openExternal(vscode.Uri.parse(message.url));
+			return;
+		case 'openRewriteStyle':
+			// The webview names no path: the file is the one the setting gives this document.
+			await openStyleFile(session.getDocument().uri);
 			return;
 		case 'notify':
 			if (message.error) void vscode.window.showWarningMessage(message.message);

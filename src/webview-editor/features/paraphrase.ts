@@ -65,12 +65,23 @@ export function paraphraseSelection(view: EditorView, range?: { from: number; to
 		return b;
 	};
 
-	const none = { text: '', error: 'No answer in time.', engine: '', note: '' };
+	const none = { text: '', error: 'No answer in time.', engine: '', note: '', style: '' };
 	// A configured command may take up to five minutes.
-	void request<{ text: string; error: string; engine: string; note: string }>((requestId) => ({ type: 'rewrite', requestId, text: source, mode, engine }), none, 320_000).then((result) => {
+	void request<{ text: string; error: string; engine: string; note: string; style: string }>((requestId) => ({ type: 'rewrite', requestId, text: source, mode, engine }), none, 320_000).then((result) => {
 		if (!card.isConnected) return;
 		if (result.engine) head.textContent = `${label} with ${result.engine}`;
 		note.textContent = result.note;
+		// Claude followed a style file: the title says which, and opens it.
+		if (result.style) {
+			head.classList.add('mlp-paraphrase-style');
+			head.title = `${result.style}\nClick to open the style file.`;
+			head.addEventListener('mousedown', (event) => {
+				if (event.button !== 0) return;
+				event.preventDefault();
+				event.stopPropagation();
+				sendToHost({ type: 'hostAction', action: 'openRewriteStyle' });
+			});
+		}
 		if (!result.text) {
 			body.textContent = result.error;
 			body.classList.add('mlp-paraphrase-error');

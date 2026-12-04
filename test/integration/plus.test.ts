@@ -76,9 +76,11 @@ suite('md-live-preview-plus context menu', () => {
 	test('every right-click command is registered', async () => {
 		const all = new Set(await vscode.commands.getCommands(true));
 		const extension = vscode.extensions.getExtension('local.markdown-live-preview-editor-claude')!;
-		const menu = extension.packageJSON.contributes.menus['webview/context'] as { command: string }[];
+		const menus = extension.packageJSON.contributes.menus as Record<string, { command?: string; submenu?: string }[]>;
+		const items = (name: string): string[] => menus[name].flatMap((i) => (i.command ? [i.command] : items(i.submenu!)));
+		const menu = items('webview/context');
 		assert.ok(menu.length >= 18, `only ${menu.length} menu items`);
-		for (const { command } of menu) assert.ok(all.has(command), `${command} is in the menu but not registered`);
+		for (const command of menu) assert.ok(all.has(command), `${command} is in the menu but not registered`);
 	});
 });
 

@@ -217,7 +217,7 @@ export type FeatureHostToEditorMessage =
 	| { type: 'texAssetResult'; requestId: number; asset: TexAsset }
 	| { type: 'texPictureResult'; requestId: number; picture: TexPicture }
 	| { type: 'zoteroLinksResult'; requestId: number; links: ZoteroLinks }
-	| { type: 'rewriteResult'; requestId: number; text: string; error: string; engine?: string; note?: string };
+	| { type: 'rewriteResult'; requestId: number; text: string; error: string; engine?: string; note?: string; style?: string };
 
 /**
  * What the LaTeX Live Preview needs beyond the file:
@@ -307,6 +307,8 @@ export type FeatureEditorToHostMessage =
 	| { type: 'hostAction'; action: 'openAsText'; line: number }
 	| { type: 'hostAction'; action: 'openBeside'; href: string }
 	| { type: 'hostAction'; action: 'openUrl'; url: string }
+	// The style file Rewrite with Claude follows (liveWriter.plus.rewriteStyleFile).
+	| { type: 'hostAction'; action: 'openRewriteStyle' }
 	// A zotero:// link (shared/zotero.ts ZOTERO_LINK): a PDF in Zotero's reader or an item in the library.
 	| { type: 'hostAction'; action: 'openZotero'; url: string }
 	// LaTeX: this line (1-based) of the document, shown in the build's PDF.
